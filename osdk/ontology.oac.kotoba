@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-vct
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.vctmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-vct")
+  (:iri-base "https://itonami.cloud/ns/vct-market-entry-compliance#")
+
+  (class :vct-market-entry-compliance/ProcurementRegistration
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/registrationNumber :vct-market-entry-compliance/filingDate :vct-market-entry-compliance/status :vct-market-entry-compliance/procurementCategory])
+    (:invariant "ProcurementRegistration.status == 'active' implies OperatorEntity.isIncorporated == true and OperatorEntity.taxRegistrationNumber != null")
+    (:meaning "Enforces that an operator cannot hold an active procurement registration unless it is fully incorporated and tax-registered in VCT."))
+
+  (class :vct-market-entry-compliance/StatutoryObligation
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/statuteReference :vct-market-entry-compliance/sectionNumber :vct-market-entry-compliance/complianceDeadline :vct-market-entry-compliance/isFulfilled])
+    (:invariant "ComplianceGovernor.isActive == true implies ComplianceGovernor.monitoringIntervalDays > 0")
+    (:meaning "Ensures the compliance governor maintains a valid monitoring interval and does not operate in a suspended state."))
+
+  (class :vct-market-entry-compliance/ComplianceGovernor
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/governorCode :vct-market-entry-compliance/activationDate :vct-market-entry-compliance/monitoringIntervalDays :vct-market-entry-compliance/isActive])
+    (:invariant "For any two phases A and B where A.phaseOrder < B.phaseOrder: A.completedAt != null implies B.startedAt >= A.completedAt")
+    (:meaning "Guarantees that market-entry phases follow a strict sequential order and no phase can start before its predecessor completes."))
+
+  (class :vct-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/phaseName :vct-market-entry-compliance/phaseOrder :vct-market-entry-compliance/startedAt :vct-market-entry-compliance/completedAt])
+    (:invariant "RegulatoryFactsheet.isVerified == true implies (now - RegulatoryFactsheet.verifiedDate) < 365 days")
+    (:meaning "Requires that regulatory factsheets used to derive obligations are verified within a defined recency window."))
+
+  (class :vct-market-entry-compliance/RegulatoryFactsheet
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/departmentName :vct-market-entry-compliance/verifiedDate :vct-market-entry-compliance/requirementCount :vct-market-entry-compliance/isVerified])
+    (:invariant "StatutoryObligation.isFulfilled == true implies StatutoryObligation.complianceDeadline <= now")
+    (:meaning "Prevents a statutory obligation from being marked fulfilled if its compliance deadline has not yet arrived."))
+
+  (class :vct-market-entry-compliance/OperatorEntity
+    (:extends [:kotoba/Resource])
+    (:implements [:vct-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :vct-market-entry-compliance/entityId)
+    (:required [:vct-market-entry-compliance/entityId :vct-market-entry-compliance/operatorCode :vct-market-entry-compliance/incorporationDate :vct-market-entry-compliance/taxRegistrationNumber :vct-market-entry-compliance/isIncorporated])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "The incorporated business entity (blueprint fork) that engages the compliance governor for market-entry services in Saint Vincent and the Grenadines."))
+
+  (relation :vct-market-entry-compliance/operatorEngagesGovernor
+    (:from :vct-market-entry-compliance/OperatorEntity)
+    (:to :vct-market-entry-compliance/ComplianceGovernor)
+    (:foreign-key :vct-market-entry-compliance/entityId))
+
+  (relation :vct-market-entry-compliance/governorMonitorsObligation
+    (:from :vct-market-entry-compliance/ComplianceGovernor)
+    (:to :vct-market-entry-compliance/StatutoryObligation)
+    (:foreign-key :vct-market-entry-compliance/entityId))
+
+  (relation :vct-market-entry-compliance/operatorFilesRegistration
+    (:from :vct-market-entry-compliance/OperatorEntity)
+    (:to :vct-market-entry-compliance/ProcurementRegistration)
+    (:foreign-key :vct-market-entry-compliance/entityId))
+
+  (relation :vct-market-entry-compliance/phaseContainsObligation
+    (:from :vct-market-entry-compliance/MarketEntryPhase)
+    (:to :vct-market-entry-compliance/StatutoryObligation)
+    (:foreign-key :vct-market-entry-compliance/entityId))
+
+  (relation :vct-market-entry-compliance/factsheetInformsObligation
+    (:from :vct-market-entry-compliance/RegulatoryFactsheet)
+    (:to :vct-market-entry-compliance/StatutoryObligation)
+    (:foreign-key :vct-market-entry-compliance/entityId))
+
+  (action :vct-market-entry-compliance/file-procurement-registration
+    (:target :vct-market-entry-compliance/ProcurementRegistration)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates or updates a procurement registration record with the Central Procurement Board under the Public Procurement Act 2018."))
+
+  (action :vct-market-entry-compliance/activate-compliance-governor
+    (:target :vct-market-entry-compliance/ComplianceGovernor)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Activates an independent market-entry compliance governor for an operator entity, initiating automated monitoring cycles."))
+
+  (action :vct-market-entry-compliance/advance-market-entry-phase
+    (:target :vct-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions a market-entry phase from in-progress to completed, triggering downstream obligation checks."))
+
+  (action :vct-market-entry-compliance/verify-regulatory-factsheet
+    (:target :vct-market-entry-compliance/RegulatoryFactsheet)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Re-verifies a regulatory factsheet against official VCT government sources and updates the verification timestamp."))
+
+  (action :vct-market-entry-compliance/fulfill-statutory-obligation
+    (:target :vct-market-entry-compliance/StatutoryObligation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a statutory obligation as fulfilled and records the compliance evidence."))
+
+)
